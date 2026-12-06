@@ -6,6 +6,7 @@ from pathlib import Path
 import joblib
 import numpy as np
 from sa_zd_nids.config import load_config
+from sa_zd_nids.evaluation.alert_workload import alert_workload
 from sa_zd_nids.evaluation.metrics import compute_classification_metrics, compute_zero_day_metrics
 from sa_zd_nids.models.autoencoder import AutoencoderNet, ZeroDayAutoencoder
 from sa_zd_nids.utils.io import write_json
@@ -15,6 +16,7 @@ def main() -> None:
     parser.add_argument("--data", required=True)
     parser.add_argument("--config", default="config.yaml")
     parser.add_argument("--output", default="logs/external_validation.json")
+    parser.add_argument("--timestamp-column", help="Optional timezone-aware ISO 8601 capture timestamp for analyst workload")
     args = parser.parse_args()
     cfg = load_config(args.config)
     pre = joblib.load("models/preprocessor.joblib")
@@ -29,6 +31,10 @@ def main() -> None:
     if missing:
         preview = ", ".join(missing[:10])
         raise ValueError(f"External dataset is missing {len(missing)} trained feature columns: {preview}")
+    if df.empty:
+        parser.error("external dataset contains no flows")
+    if args.timestamp_column and args.timestamp_column not in df.columns:
+        parser.error(f"external dataset has no timestamp column: {args.timestamp_column}")
     X = pre.transform_for_inference(df, metadata["feature_names"])
     y = df[label_col].astype(str).to_numpy()
     pred, conf = clf.predict(X)
@@ -57,6 +63,10 @@ def main() -> None:
         "low_confidence_rate": float(np.mean(flags)),
         "feature_count": int(X.shape[1]),
     })
+    metrics["alert_workload"] = alert_workload(
+        y.tolist(), pred.tolist(), str(metadata["benign_label"]),
+        df[args.timestamp_column].astype(str).tolist() if args.timestamp_column else None,
+    )
     write_json(args.output, metrics)
     print(json.dumps(metrics, indent=2))
 

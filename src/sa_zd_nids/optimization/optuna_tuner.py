@@ -4,10 +4,9 @@ from __future__ import annotations
 import optuna
 import numpy as np
 
-from typing import Dict, Any, Tuple, Optional
+from typing import Any, Dict
 
-from sklearn.metrics import f1_score, accuracy_score
-
+from sklearn.metrics import f1_score
 
 from pathlib import Path
 import json
@@ -16,6 +15,7 @@ from datetime import datetime
 from sa_zd_nids.data.preprocessing import DataPreprocessor
 from sa_zd_nids.models.classifier import KnownAttackClassifier
 from sa_zd_nids.models.autoencoder import ZeroDayAutoencoder
+
 
 class OptunaTuner:
     """Hyperparameter optimization using Optuna."""
