@@ -1,0 +1,52 @@
+name: Defensive container review
+
+on:
+  push:
+    branches: ["release-safety/dec-2026"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  isolated-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build the release image without publishing it
+        run: docker build --pull --tag nids-review:ci .
+
+      - name: Check non-root execution and artifact-free startup behavior
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(docker image inspect --format '{{.Config.User}}' nids-review:ci)" = "10001:10001"
+          container="$(docker run --detach --network none nids-review:ci)"
+          trap 'docker rm -f "$container" >/dev/null' EXIT
+          docker exec -i "$container" python - <<'PY'
+          from time import monotonic, sleep
+          from urllib.error import HTTPError, URLError
+          from urllib.request import urlopen
+
+          deadline = monotonic() + 45
+          while True:
+              try:
+                  with urlopen("http://127.0.0.1:8000/livez", timeout=2) as response:
+                      assert response.status == 200
+                  break
+              except URLError:
+                  if monotonic() >= deadline:
+                      raise
+                  sleep(1)
+
+          try:
+              urlopen("http://127.0.0.1:8000/readyz", timeout=5)
+          except HTTPError as exc:
+              assert exc.code == 503, exc.code
+          else:
+              raise AssertionError("Container reported ready without model artifacts")
+          PY
