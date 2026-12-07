@@ -1,4 +1,4 @@
-FROM python:3.10-slim
+FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -14,7 +14,7 @@ COPY requirements.txt pyproject.toml ./
 COPY src ./src
 RUN python -m pip install --upgrade pip \
     && python -m pip install --index-url https://download.pytorch.org/whl/cpu 'torch==2.7.1+cpu' \
-    && python -m pip install -r requirements.txt \
+    && python -m pip install --only-binary=river 'river==0.27.0' -r requirements.txt \
     && python -m pip install --no-deps .
 
 COPY deployment ./deployment
