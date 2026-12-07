@@ -10,8 +10,7 @@ import time
 from datetime import datetime, timedelta
 import json
 
-# Configuration
-API_BASE_URL = os.getenv("SA_ZD_NIDS_API_URL", "http://localhost:8000").rstrip("/") + "/api/v1"
+from deployment.frontend.api_client import request as api_request
 
 st.set_page_config(
     page_title="SA-ZD-NIDS Dashboard",
@@ -126,8 +125,8 @@ def demo_interface():
                 # Make prediction
                 with st.spinner("Analyzing network traffic..."):
                     try:
-                        response = requests.post(
-                            f"{API_BASE_URL}/predict",
+                        response = api_request("post",
+                            "/predict",
                             json={"features": feature_values},
                             timeout=10
                         )
@@ -244,7 +243,7 @@ def system_monitoring():
     
     # Fetch system metrics
     try:
-        response = requests.get(f"{API_BASE_URL}/health", timeout=5)
+        response = api_request("get", "/health", timeout=5)
         if response.status_code == 200:
             health_data = response.json()
             display_system_metrics(health_data)
@@ -318,7 +317,7 @@ def drift_analysis():
     
     # Fetch drift statistics
     try:
-        response = requests.get(f"{API_BASE_URL}/predict/stats", timeout=5)
+        response = api_request("get", "/predict/stats", timeout=5)
         if response.status_code == 200:
             stats = response.json()
             display_drift_analysis(stats)
@@ -423,8 +422,8 @@ def batch_prediction():
                     
                     # Make batch prediction
                     try:
-                        response = requests.post(
-                            f"{API_BASE_URL}/predict/batch",
+                        response = api_request("post",
+                            "/predict/batch",
                             json={"batch_features": batch_features},
                             timeout=60
                         )
@@ -453,8 +452,8 @@ def batch_prediction():
                 
                 with st.spinner("Processing sample predictions..."):
                     try:
-                        response = requests.post(
-                            f"{API_BASE_URL}/predict/batch",
+                        response = api_request("post",
+                            "/predict/batch",
                             json={"batch_features": batch_features},
                             timeout=30
                         )

@@ -24,9 +24,10 @@ plotly>=5.0.0
 optuna>=3.0.0
 
 # Deployment
-fastapi>=0.68.0
+fastapi>=0.95.0
 uvicorn>=0.15.0
 streamlit>=1.10.0
+requests>=2.31.0
 
 # Explainability
 shap>=0.40.0

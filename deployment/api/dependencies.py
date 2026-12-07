@@ -12,6 +12,7 @@ from typing import Any
 import joblib
 import numpy as np
 import torch
+from fastapi import HTTPException
 
 from sa_zd_nids.drift.detector import DriftDetector
 from sa_zd_nids.models.autoencoder import AutoencoderNet, ZeroDayAutoencoder
@@ -38,6 +39,7 @@ class ModelManager:
 
         self.classifier = self._load_classifier()
         self.autoencoder = self._load_autoencoder()
+        self._validate_serving_artifacts()
         self.drift_detector = DriftDetector(delta=self.config["drift"].get("adwin_delta", 0.002))
 
         self.prediction_stats = {
@@ -73,13 +75,29 @@ class ModelManager:
                 self.expected_features,
                 self.config["anomaly"].get("hidden_dims", [128, 64, 32]),
             ).to(ae.device)
-            state_dict = torch.load(self.model_dir / "autoencoder.pt", map_location=ae.device)
+            state_dict = torch.load(self.model_dir / "autoencoder.pt", map_location=ae.device, weights_only=True)
             ae.model.load_state_dict(state_dict)
             ae.model.eval()
             ae.threshold = float(self.metadata.get("autoencoder_threshold", 0.0))
             return ae
         except Exception as exc:
             raise RuntimeError(f"Failed to load autoencoder: {exc}") from exc
+
+    def _validate_serving_artifacts(self) -> None:
+        probe = np.zeros((1, self.expected_features), dtype=np.float32)
+        prediction, confidence = self.classifier.predict(probe)
+        flags, errors = self.autoencoder.is_anomaly(probe)
+        if (
+            len(prediction) != 1 or np.asarray(confidence).shape != (1,)
+            or not np.isfinite(confidence).all() or not 0.0 <= confidence[0] <= 1.0
+            or np.asarray(flags).shape != (1,) or np.asarray(errors).shape != (1,)
+            or not np.isfinite(errors).all()
+        ):
+            raise RuntimeError("Artifact compatibility probe failed")
+
+    @property
+    def serving_adaptation_enabled(self) -> bool:
+        return os.getenv("SA_ZD_NIDS_ENABLE_SERVING_ADAPTATION", "").strip() == "1"
 
     def predict(self, features: np.ndarray):
         start_time = time.perf_counter()
@@ -143,6 +161,8 @@ class ModelManager:
 
     def trigger_adaptation(self) -> dict[str, Any]:
         """Perform conservative unlabeled adaptation using high-confidence pseudo-labels."""
+        if not self.serving_adaptation_enabled:
+            return {"status": "disabled", "reason": "immutable_serving_artifacts"}
         samples = list(self.recent_samples)
         threshold = max(0.9, float(self.config["classifier"].get("confidence_threshold", 0.7)))
         high_conf = [s for s in samples if s[2] >= threshold and not s[3]]
@@ -198,8 +218,19 @@ class ModelManager:
 _model_manager: ModelManager | None = None
 
 
-def get_model_manager() -> ModelManager:
+def initialize_model_manager() -> None:
+    """Install one trusted artifact set at process startup."""
     global _model_manager
+    _model_manager = None
+    _model_manager = ModelManager()
+
+
+def clear_model_manager() -> None:
+    global _model_manager
+    _model_manager = None
+
+
+def get_model_manager() -> ModelManager:
     if _model_manager is None:
-        _model_manager = ModelManager()
+        raise HTTPException(status_code=503, detail="Model is not ready")
     return _model_manager

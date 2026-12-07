@@ -79,8 +79,11 @@ async def predict_stream(
         drift_info = model_manager.check_drift(confidence, prediction)
         adaptation_result = None
         if drift_info["drift_detected"]:
-            background_tasks.add_task(model_manager.trigger_adaptation)
-            adaptation_result = {"status": "scheduled"}
+            if model_manager.serving_adaptation_enabled:
+                background_tasks.add_task(model_manager.trigger_adaptation)
+                adaptation_result = {"status": "scheduled"}
+            else:
+                adaptation_result = {"status": "disabled"}
 
         return {
             "prediction": prediction,

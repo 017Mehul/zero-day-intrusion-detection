@@ -1,5 +1,4 @@
 """Demo page for SA-ZD-NIDS interactive demonstration."""
-import os
 import streamlit as st
 import requests
 import numpy as np
@@ -9,8 +8,7 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 import time
 
-# Configuration
-API_BASE_URL = "http://localhost:8000/api/v1"
+from deployment.frontend.api_client import request as api_request
 
 def demo_page():
     """Main demo page with interactive workflow."""
@@ -43,8 +41,8 @@ def demo_page():
         with st.spinner("Analyzing network traffic..."):
             # Make prediction
             try:
-                response = requests.post(
-                    f"{API_BASE_URL}/predict",
+                response = api_request("post",
+                    "/predict",
                     json={"features": features},
                     timeout=10
                 )

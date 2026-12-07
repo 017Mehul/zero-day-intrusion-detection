@@ -16,10 +16,7 @@ router = APIRouter()
 @router.get("/health", response_model=HealthResponse)
 async def health(model_manager: ModelManager = Depends(get_model_manager)):
     stats = model_manager.get_prediction_stats()
-    drift = model_manager.check_drift(
-        model_manager.recent_confidences[-1] if model_manager.recent_confidences else 1.0,
-        model_manager.recent_predictions[-1] if model_manager.recent_predictions else "N/A",
-    ) if False else {
+    drift = {
         "drift_detected": False,
         "drift_score": 0.0,
         "drift_threshold": model_manager.drift_detector.adwin.delta,

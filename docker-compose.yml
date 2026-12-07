@@ -3,10 +3,11 @@ services:
     build: .
     command: python -m uvicorn deployment.api.main:app --host 0.0.0.0 --port 8000
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
       SA_ZD_NIDS_ALLOWED_ORIGINS: http://localhost:8501,http://127.0.0.1:8501
       SA_ZD_NIDS_API_KEY: ${SA_ZD_NIDS_API_KEY:-}
+      SA_ZD_NIDS_ENABLE_SERVING_ADAPTATION: "0"
       SA_ZD_NIDS_RATE_LIMIT_PER_MINUTE: ${SA_ZD_NIDS_RATE_LIMIT_PER_MINUTE:-120}
     volumes:
       - ./models:/app/models:ro
@@ -16,8 +17,15 @@ services:
     build: .
     command: python -m streamlit run deployment/frontend/app.py --server.address 0.0.0.0 --server.port 8501
     ports:
-      - "8501:8501"
+      - "127.0.0.1:8501:8501"
     environment:
       SA_ZD_NIDS_API_URL: http://api:8000
+      SA_ZD_NIDS_API_KEY: ${SA_ZD_NIDS_API_KEY:-}
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8501/_stcore/health', timeout=3).close()"]
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
     depends_on:
-      - api
+      api:
+        condition: service_healthy
