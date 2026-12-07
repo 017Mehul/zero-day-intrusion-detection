@@ -13,7 +13,9 @@ class SecurityMiddleware(BaseHTTPMiddleware):
     """API-key auth, lightweight rate limiting, and security headers."""
     def __init__(self, app):
         super().__init__(app)
-        self.api_key = os.getenv("SA_ZD_NIDS_API_KEY", "").strip()
+        self.api_key = os.getenv("SA_ZD_NIDS_API_KEY", "").strip().encode("utf-8")
+        if os.getenv("SA_ZD_NIDS_REQUIRE_API_KEY", "0") == "1" and not self.api_key:
+            raise RuntimeError("SA_ZD_NIDS_API_KEY must be set when SA_ZD_NIDS_REQUIRE_API_KEY=1")
         self.limit = max(0, int(os.getenv("SA_ZD_NIDS_RATE_LIMIT_PER_MINUTE", "0")))
         self.window = 60.0
         self.hits: dict[str, deque[float]] = defaultdict(deque)
@@ -22,7 +24,7 @@ class SecurityMiddleware(BaseHTTPMiddleware):
     def _authorized(self, request: Request) -> bool:
         if not self.api_key or not request.url.path.startswith("/api/"):
             return True
-        supplied = request.headers.get("X-API-Key", "")
+        supplied = request.headers.get("X-API-Key", "").encode("utf-8")
         return bool(supplied) and hmac.compare_digest(supplied, self.api_key)
 
     def _rate_limited(self, client_id: str) -> bool:
